@@ -1,4 +1,4 @@
-# Anonymous and censorship-resistan voting app
+# Anonymous and censorship-resistant voting app
 ## A minimal anonymous voting engine for communities, using credential filtering, random elector selection, and verifiable encrypted voting.
 
 [![Generic badge](https://img.shields.io/badge/Compact%20Compiler-0.23.0-1abc9c.svg)](https://shields.io/)
