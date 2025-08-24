@@ -56,5 +56,5 @@ export circuit takeDown(): Opaque<"string"> {
 }
 
 export circuit publicKey(sk: Bytes<32>, sequence: Bytes<32>): Bytes<32> {
-  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "bboard:pk:"), sequence, sk]);
+  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "voting:pk:"), sequence, sk]);
 }

@@ -19,7 +19,7 @@ import { DeployedBoardContext, type DeployedBoardAPIProvider } from '../contexts
 /**
  * Retrieves the currently in-scope deployed boards provider.
  *
- * @returns The currently in-scope {@link DeployedBBoardAPIProvider} implementation.
+ * @returns The currently in-scope {@link DeployedVotingAPIProvider} implementation.
  *
  * @internal
  */

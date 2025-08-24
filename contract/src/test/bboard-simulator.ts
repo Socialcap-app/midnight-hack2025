@@ -1,4 +1,4 @@
-// This file is part of midnightntwrk/example-bboard.
+// This file is part of midnightntwrk/example-voting.
 // Copyright (C) 2025 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -24,18 +24,18 @@ import {
   Contract,
   type Ledger,
   ledger,
-} from "../managed/bboard/contract/index.cjs";
-import { type BBoardPrivateState, witnesses } from "../witnesses.js";
+} from "../managed/voting/contract/index.cjs";
+import { type VotingPrivateState, witnesses } from "../witnesses.js";
 
 /**
  * Serves as a testbed to exercise the contract in tests
  */
-export class BBoardSimulator {
-  readonly contract: Contract<BBoardPrivateState>;
-  circuitContext: CircuitContext<BBoardPrivateState>;
+export class VotingSimulator {
+  readonly contract: Contract<VotingPrivateState>;
+  circuitContext: CircuitContext<VotingPrivateState>;
 
   constructor(secretKey: Uint8Array) {
-    this.contract = new Contract<BBoardPrivateState>(witnesses);
+    this.contract = new Contract<VotingPrivateState>(witnesses);
     const {
       currentPrivateState,
       currentContractState,
@@ -69,7 +69,7 @@ export class BBoardSimulator {
     return ledger(this.circuitContext.transactionContext.state);
   }
 
-  public getPrivateState(): BBoardPrivateState {
+  public getPrivateState(): VotingPrivateState {
     return this.circuitContext.currentPrivateState;
   }
 

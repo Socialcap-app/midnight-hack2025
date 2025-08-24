@@ -1,4 +1,4 @@
-// This file is part of midnightntwrk/example-bboard.
+// This file is part of midnightntwrk/example-voting.
 // Copyright (C) 2025 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -13,28 +13,28 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { BBoardSimulator } from "./bboard-simulator.js";
+import { VotingSimulator } from "./voting-simulator.js";
 import {
   NetworkId,
   setNetworkId,
 } from "@midnight-ntwrk/midnight-js-network-id";
 import { describe, it, expect } from "vitest";
 import { randomBytes } from "./utils.js";
-import { State } from "../managed/bboard/contract/index.cjs";
+import { State } from "../managed/voting/contract/index.cjs";
 
 setNetworkId(NetworkId.Undeployed);
 
-describe("BBoard smart contract", () => {
+describe("Voting smart contract", () => {
   it("generates initial ledger state deterministically", () => {
     const key = randomBytes(32);
-    const simulator0 = new BBoardSimulator(key);
-    const simulator1 = new BBoardSimulator(key);
+    const simulator0 = new VotingSimulator(key);
+    const simulator1 = new VotingSimulator(key);
     expect(simulator0.getLedger()).toEqual(simulator1.getLedger());
   });
 
   it("properly initializes ledger state and private state", () => {
     const key = randomBytes(32);
-    const simulator = new BBoardSimulator(key);
+    const simulator = new VotingSimulator(key);
     const initialLedgerState = simulator.getLedger();
     expect(initialLedgerState.sequence).toEqual(1n);
     expect(initialLedgerState.message.is_some).toEqual(false);
@@ -46,7 +46,7 @@ describe("BBoard smart contract", () => {
   });
 
   it("lets you set a message", () => {
-    const simulator = new BBoardSimulator(randomBytes(32));
+    const simulator = new VotingSimulator(randomBytes(32));
     const initialPrivateState = simulator.getPrivateState();
     const message =
       "Szeth-son-son-Vallano, Truthless of Shinovar, wore white on the day he was to kill a king";
@@ -63,7 +63,7 @@ describe("BBoard smart contract", () => {
   });
 
   it("lets you take down a message", () => {
-    const simulator = new BBoardSimulator(randomBytes(32));
+    const simulator = new VotingSimulator(randomBytes(32));
     const initialPrivateState = simulator.getPrivateState();
     const initialPublicKey = simulator.publicKey();
     const message =
@@ -83,7 +83,7 @@ describe("BBoard smart contract", () => {
   });
 
   it("lets you post another message after taking down the first", () => {
-    const simulator = new BBoardSimulator(randomBytes(32));
+    const simulator = new VotingSimulator(randomBytes(32));
     const initialPrivateState = simulator.getPrivateState();
     simulator.post("Life before Death.");
     simulator.takeDown();
@@ -101,7 +101,7 @@ describe("BBoard smart contract", () => {
   });
 
   it("lets a different user post a message after taking down the first", () => {
-    const simulator = new BBoardSimulator(randomBytes(32));
+    const simulator = new VotingSimulator(randomBytes(32));
     simulator.post("Remember, the past need not become our future as well.");
     simulator.takeDown();
     simulator.switchUser(randomBytes(32));
@@ -116,7 +116,7 @@ describe("BBoard smart contract", () => {
   });
 
   it("doesn't let the same user post twice", () => {
-    const simulator = new BBoardSimulator(randomBytes(32));
+    const simulator = new VotingSimulator(randomBytes(32));
     simulator.post(
       "My name is Stephen Leeds, and I am perfectly sane. My hallucinations, however, are all quite mad.",
     );
@@ -128,7 +128,7 @@ describe("BBoard smart contract", () => {
   });
 
   it("doesn't let different users post twice", () => {
-    const simulator = new BBoardSimulator(randomBytes(32));
+    const simulator = new VotingSimulator(randomBytes(32));
     simulator.post("Ash fell from the sky");
     simulator.switchUser(randomBytes(32));
     expect(() =>
@@ -137,7 +137,7 @@ describe("BBoard smart contract", () => {
   });
 
   it("doesn't let users take down someone elses posts", () => {
-    const simulator = new BBoardSimulator(randomBytes(32));
+    const simulator = new VotingSimulator(randomBytes(32));
     simulator.post(
       "Sometimes a hypocrite is nothing more than a man in the process of changing.",
     );

@@ -14,10 +14,10 @@
 // limitations under the License.
 
 import {
-  type DeployedBBoardAPI,
-  BBoardAPI,
-  type BBoardProviders,
-  type BBoardCircuitKeys,
+  type DeployedVotingAPI,
+  VotingAPI,
+  type VotingProviders,
+  type VotingCircuitKeys,
 } from '../../../api/src/index';
 import { type ContractAddress } from '@midnight-ntwrk/compact-runtime';
 import {
@@ -71,9 +71,9 @@ export interface DeployedBoardDeployment {
   readonly status: 'deployed';
 
   /**
-   * The {@link DeployedBBoardAPI} instance when connected to an on network bulletin board contract.
+   * The {@link DeployedVotingAPI} instance when connected to an on network bulletin board contract.
    */
-  readonly api: DeployedBBoardAPI;
+  readonly api: DeployedVotingAPI;
 }
 
 /**
@@ -129,7 +129,7 @@ export interface DeployedBoardAPIProvider {
  */
 export class BrowserDeployedBoardManager implements DeployedBoardAPIProvider {
   readonly #boardDeploymentsSubject: BehaviorSubject<Array<BehaviorSubject<BoardDeployment>>>;
-  #initializedProviders: Promise<BBoardProviders> | undefined;
+  #initializedProviders: Promise<VotingProviders> | undefined;
 
   /**
    * Initializes a new {@link BrowserDeployedBoardManager} instance.
@@ -171,7 +171,7 @@ export class BrowserDeployedBoardManager implements DeployedBoardAPIProvider {
     return deployment;
   }
 
-  private getProviders(): Promise<BBoardProviders> {
+  private getProviders(): Promise<VotingProviders> {
     // We use a cached `Promise` to hold the providers. This will:
     //
     // 1. Cache and re-use the providers (including the configured connector API), and
@@ -184,7 +184,7 @@ export class BrowserDeployedBoardManager implements DeployedBoardAPIProvider {
   private async deployDeployment(deployment: BehaviorSubject<BoardDeployment>): Promise<void> {
     try {
       const providers = await this.getProviders();
-      const api = await BBoardAPI.deploy(providers, this.logger);
+      const api = await VotingAPI.deploy(providers, this.logger);
 
       deployment.next({
         status: 'deployed',
@@ -204,7 +204,7 @@ export class BrowserDeployedBoardManager implements DeployedBoardAPIProvider {
   ): Promise<void> {
     try {
       const providers = await this.getProviders();
-      const api = await BBoardAPI.join(providers, contractAddress, this.logger);
+      const api = await VotingAPI.join(providers, contractAddress, this.logger);
 
       deployment.next({
         status: 'deployed',
@@ -220,18 +220,18 @@ export class BrowserDeployedBoardManager implements DeployedBoardAPIProvider {
 }
 
 /** @internal */
-const initializeProviders = async (logger: Logger): Promise<BBoardProviders> => {
+const initializeProviders = async (logger: Logger): Promise<VotingProviders> => {
   const { wallet, uris } = await connectToWallet(logger);
   const walletState = await wallet.state();
-  const zkConfigPath = window.location.origin; // '../../../contract/src/managed/bboard';
+  const zkConfigPath = window.location.origin; // '../../../contract/src/managed/voting';
 
   console.log(`Connecting to wallet with network ID: ${getLedgerNetworkId()}`);
 
   return {
     privateStateProvider: levelPrivateStateProvider({
-      privateStateStoreName: 'bboard-private-state',
+      privateStateStoreName: 'voting-private-state',
     }),
-    zkConfigProvider: new FetchZkConfigProvider<BBoardCircuitKeys>(zkConfigPath, fetch.bind(window)),
+    zkConfigProvider: new FetchZkConfigProvider<VotingCircuitKeys>(zkConfigPath, fetch.bind(window)),
     proofProvider: httpClientProofProvider(uris.proverServerUri),
     publicDataProvider: indexerPublicDataProvider(uris.indexerUri, uris.indexerWsUri),
     walletProvider: {

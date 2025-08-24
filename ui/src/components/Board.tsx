@@ -33,7 +33,7 @@ import DeleteIcon from '@mui/icons-material/DeleteOutlined';
 import WriteIcon from '@mui/icons-material/EditNoteOutlined';
 import CopyIcon from '@mui/icons-material/ContentPasteOutlined';
 import StopIcon from '@mui/icons-material/HighlightOffOutlined';
-import { type BBoardDerivedState, type DeployedBBoardAPI } from '../../../api/src/index';
+import { type VotingDerivedState, type DeployedVotingAPI } from '../../../api/src/index';
 import { useDeployedBoardContext } from '../hooks';
 import { type BoardDeployment } from '../contexts';
 import { type Observable } from 'rxjs';
@@ -58,15 +58,15 @@ export interface BoardProps {
  *
  * When a `boardDeployment$` observable is received, the component begins by rendering a skeletal view of
  * itself, along with a loading background. It does this until the board deployment receives a
- * `DeployedBBoardAPI` instance, upon which it will then subscribe to its `state$` observable in order
+ * `DeployedVotingAPI` instance, upon which it will then subscribe to its `state$` observable in order
  * to start receiving the changes in the bulletin board state (i.e., when a user posts a new message).
  */
 export const Board: React.FC<Readonly<BoardProps>> = ({ boardDeployment$ }) => {
   const boardApiProvider = useDeployedBoardContext();
   const [boardDeployment, setBoardDeployment] = useState<BoardDeployment>();
-  const [deployedBoardAPI, setDeployedBoardAPI] = useState<DeployedBBoardAPI>();
+  const [deployedBoardAPI, setDeployedBoardAPI] = useState<DeployedVotingAPI>();
   const [errorMessage, setErrorMessage] = useState<string>();
-  const [boardState, setBoardState] = useState<BBoardDerivedState>();
+  const [boardState, setBoardState] = useState<VotingDerivedState>();
   const [messagePrompt, setMessagePrompt] = useState<string>();
   const [isWorking, setIsWorking] = useState(!!boardDeployment$);
 
@@ -80,7 +80,7 @@ export const Board: React.FC<Readonly<BoardProps>> = ({ boardDeployment$ }) => {
   );
 
   // Callback to handle the posting of a message. The message text is captured in the `messagePrompt`
-  // state, and we just need to forward it to the `post` method of the `DeployedBBoardAPI` instance
+  // state, and we just need to forward it to the `post` method of the `DeployedVotingAPI` instance
   // that we received in the `deployedBoardAPI` state.
   const onPostMessage = useCallback(async () => {
     if (!messagePrompt) {
@@ -100,7 +100,7 @@ export const Board: React.FC<Readonly<BoardProps>> = ({ boardDeployment$ }) => {
   }, [deployedBoardAPI, setErrorMessage, setIsWorking, messagePrompt]);
 
   // Callback to handle the taking down of a message. Again, we simply invoke the `takeDown` method
-  // of the `DeployedBBoardAPI` instance.
+  // of the `DeployedVotingAPI` instance.
   const onDeleteMessage = useCallback(async () => {
     try {
       if (deployedBoardAPI) {
@@ -133,7 +133,7 @@ export const Board: React.FC<Readonly<BoardProps>> = ({ boardDeployment$ }) => {
     };
   }, [boardDeployment$]);
 
-  // Subscribes to the `state$` observable on a `DeployedBBoardAPI` if we receive one, allowing the
+  // Subscribes to the `state$` observable on a `DeployedVotingAPI` if we receive one, allowing the
   // component to receive updates to the change in contract state; otherwise we update the UI to
   // reflect the error was received instead.
   useEffect(() => {

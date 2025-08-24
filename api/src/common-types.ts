@@ -21,10 +21,10 @@
 
 import { type MidnightProviders } from '@midnight-ntwrk/midnight-js-types';
 import { type FoundContract } from '@midnight-ntwrk/midnight-js-contracts';
-import type { State, BBoardPrivateState, Contract, Witnesses } from '../../contract/src/index';
+import type { State, VotingPrivateState, Contract, Witnesses } from '../../contract/src/index';
 
-export const bboardPrivateStateKey = 'bboardPrivateState';
-export type PrivateStateId = typeof bboardPrivateStateKey;
+export const votingPrivateStateKey = 'votingPrivateState';
+export type PrivateStateId = typeof votingPrivateStateKey;
 
 /**
  * The private states consumed throughout the application.
@@ -44,9 +44,9 @@ export type PrivateStateId = typeof bboardPrivateStateKey;
  */
 export type PrivateStates = {
   /**
-   * Key used to provide the private state for {@link BBoardContract} deployments.
+   * Key used to provide the private state for {@link VotingContract} deployments.
    */
-  readonly bboardPrivateState: BBoardPrivateState;
+  readonly votingPrivateState: VotingPrivateState;
 };
 
 /**
@@ -54,34 +54,35 @@ export type PrivateStates = {
  *
  * @public
  */
-export type BBoardContract = Contract<BBoardPrivateState, Witnesses<BBoardPrivateState>>;
+export type VotingContract = Contract<VotingPrivateState, Witnesses<VotingPrivateState>>;
 
 /**
- * The keys of the circuits exported from {@link BBoardContract}.
+ * The keys of the circuits exported from {@link VotingContract}.
  *
  * @public
  */
-export type BBoardCircuitKeys = Exclude<keyof BBoardContract['impureCircuits'], number | symbol>;
+export type VotingCircuitKeys = Exclude<keyof VotingContract['impureCircuits'], number | symbol>;
 
 /**
- * The providers required by {@link BBoardContract}.
+ * The providers required by {@link VotingContract}.
  *
  * @public
  */
-export type BBoardProviders = MidnightProviders<BBoardCircuitKeys, PrivateStateId, BBoardPrivateState>;
+export type VotingProviders = MidnightProviders<VotingCircuitKeys, PrivateStateId, VotingPrivateState>;
 
 /**
- * A {@link BBoardContract} that has been deployed to the network.
+ * A {@link VotingContract} that has been deployed to the network.
  *
  * @public
  */
-export type DeployedBBoardContract = FoundContract<BBoardContract>;
+export type DeployedVotingContract = FoundContract<VotingContract>;
 
 /**
  * A type that represents the derived combination of public (or ledger), and private state.
  */
-export type BBoardDerivedState = {
+export type VotingDerivedState = {
   readonly state: State;
+  // TODO
   readonly sequence: bigint;
   readonly message: string | undefined;
 
@@ -90,7 +91,7 @@ export type BBoardDerivedState = {
    *
    * @remarks
    * The `owner` property of the public (or ledger) state is the public key of the message owner, while
-   * the `secretKey` property of {@link BBoardPrivateState} is the secret key of the current user. If
+   * the `secretKey` property of {@link VotingPrivateState} is the secret key of the current user. If
    * `owner` corresponds to the public key derived from `secretKey`, then `isOwner` is `true`.
    */
   readonly isOwner: boolean;

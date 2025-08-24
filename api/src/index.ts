@@ -19,47 +19,48 @@
  * @packageDocumentation
  */
 
-import contractModule from '../../contract/src/managed/bboard/contract/index.cjs';
+import contractModule from '../../contract/src/managed/voting/contract/index.cjs';
 const { Contract, ledger, pureCircuits, State } = contractModule;
 // import { Contract, ledger, pureCircuits, State } from '../../contract/src/index';
 
 import { type ContractAddress, convert_bigint_to_Uint8Array } from '@midnight-ntwrk/compact-runtime';
 import { type Logger } from 'pino';
 import {
-  type BBoardDerivedState,
-  type BBoardContract,
-  type BBoardProviders,
-  type DeployedBBoardContract,
-  bboardPrivateStateKey,
+  type VotingDerivedState,
+  type VotingContract,
+  type VotingProviders,
+  type DeployedVotingContract,
+  votingPrivateStateKey,
 } from './common-types.js';
-// import { Contract, ledger, pureCircuits, State } from '../../contract/src/managed/bboard/contract/index.cjs';
-import { type BBoardPrivateState, createBBoardPrivateState, witnesses } from '../../contract/src/index';
+// import { Contract, ledger, pureCircuits, State } from '../../contract/src/managed/voting/contract/index.cjs';
+import { type VotingPrivateState, createVotingPrivateState, witnesses } from '../../contract/src/index';
 import * as utils from './utils/index.js';
 import { deployContract, findDeployedContract } from '@midnight-ntwrk/midnight-js-contracts';
 import { combineLatest, map, tap, from, type Observable } from 'rxjs';
 import { toHex } from '@midnight-ntwrk/midnight-js-utils';
 
 /** @internal */
-const bboardContractInstance: BBoardContract = new Contract(witnesses);
+const votingContractInstance: VotingContract = new Contract(witnesses);
 
 /**
  * An API for a deployed bulletin board.
  */
-export interface DeployedBBoardAPI {
+export interface DeployedVotingAPI {
   readonly deployedContractAddress: ContractAddress;
-  readonly state$: Observable<BBoardDerivedState>;
+  readonly state$: Observable<VotingDerivedState>;
 
+  // $TODO
   post: (message: string) => Promise<void>;
   takeDown: () => Promise<void>;
 }
 
 /**
- * Provides an implementation of {@link DeployedBBoardAPI} by adapting a deployed bulletin board
+ * Provides an implementation of {@link DeployedVotingAPI} by adapting a deployed bulletin board
  * contract.
  *
  * @remarks
- * The `BBoardPrivateState` is managed at the DApp level by a private state provider. As such, this
- * private state is shared between all instances of {@link BBoardAPI}, and their underlying deployed
+ * The `VotingPrivateState` is managed at the DApp level by a private state provider. As such, this
+ * private state is shared between all instances of {@link VotingAPI}, and their underlying deployed
  * contracts. The private state defines a `'secretKey'` property that effectively identifies the current
  * user, and is used to determine if the current user is the owner of the message as the observable
  * contract state changes.
@@ -69,12 +70,12 @@ export interface DeployedBBoardAPI {
  * the deployed bulletin board contracts, and allows for a unique secret key to be generated for each bulletin
  * board that the user interacts with.
  */
-// TODO: Update BBoardAPI to use contract level private state storage.
-export class BBoardAPI implements DeployedBBoardAPI {
+// TODO: Update VotingAPI to use contract level private state storage.
+export class VotingAPI implements DeployedVotingAPI {
   /** @internal */
   private constructor(
-    public readonly deployedContract: DeployedBBoardContract,
-    providers: BBoardProviders,
+    public readonly deployedContract: DeployedVotingContract,
+    providers: VotingProviders,
     private readonly logger?: Logger,
   ) {
     this.deployedContractAddress = deployedContract.deployTxData.public.contractAddress;
@@ -99,7 +100,7 @@ export class BBoardAPI implements DeployedBBoardAPI {
         //    since the private state of the bulletin board application never changes, we can query the
         //    private state once and always use the same value with `combineLatest`. In applications
         //    where the private state is expected to change, we would need to make this an `Observable`.
-        from(providers.privateStateProvider.get(bboardPrivateStateKey) as Promise<BBoardPrivateState>),
+        from(providers.privateStateProvider.get(votingPrivateStateKey) as Promise<VotingPrivateState>),
       ],
       // ...and combine them to produce the required derived state.
       (ledgerState, privateState) => {
@@ -127,7 +128,7 @@ export class BBoardAPI implements DeployedBBoardAPI {
    * Gets an observable stream of state changes based on the current public (ledger),
    * and private state data.
    */
-  readonly state$: Observable<BBoardDerivedState>;
+  readonly state$: Observable<VotingDerivedState>;
 
   /**
    * Attempts to post a given message to the bulletin board.
@@ -178,26 +179,26 @@ export class BBoardAPI implements DeployedBBoardAPI {
    *
    * @param providers The bulletin board providers.
    * @param logger An optional 'pino' logger to use for logging.
-   * @returns A `Promise` that resolves with a {@link BBoardAPI} instance that manages the newly deployed
-   * {@link DeployedBBoardContract}; or rejects with a deployment error.
+   * @returns A `Promise` that resolves with a {@link VotingAPI} instance that manages the newly deployed
+   * {@link DeployedVotingContract}; or rejects with a deployment error.
    */
-  static async deploy(providers: BBoardProviders, logger?: Logger): Promise<BBoardAPI> {
+  static async deploy(providers: VotingProviders, logger?: Logger): Promise<VotingAPI> {
     logger?.info('deployContract');
 
     // EXERCISE 5: FILL IN THE CORRECT ARGUMENTS TO deployContract
-    const deployedBBoardContract = await deployContract<typeof bboardContractInstance>(providers, {
-      privateStateId: bboardPrivateStateKey,
-      contract: bboardContractInstance,
-      initialPrivateState: await BBoardAPI.getPrivateState(providers),
+    const deployedVotingContract = await deployContract<typeof votingContractInstance>(providers, {
+      privateStateId: votingPrivateStateKey,
+      contract: votingContractInstance,
+      initialPrivateState: await VotingAPI.getPrivateState(providers),
     });
 
     logger?.trace({
       contractDeployed: {
-        finalizedDeployTxData: deployedBBoardContract.deployTxData.public,
+        finalizedDeployTxData: deployedVotingContract.deployTxData.public,
       },
     });
 
-    return new BBoardAPI(deployedBBoardContract, providers, logger);
+    return new VotingAPI(deployedVotingContract, providers, logger);
   }
 
   /**
@@ -206,35 +207,35 @@ export class BBoardAPI implements DeployedBBoardAPI {
    * @param providers The bulletin board providers.
    * @param contractAddress The contract address of the deployed bulletin board contract to search for and join.
    * @param logger An optional 'pino' logger to use for logging.
-   * @returns A `Promise` that resolves with a {@link BBoardAPI} instance that manages the joined
-   * {@link DeployedBBoardContract}; or rejects with an error.
+   * @returns A `Promise` that resolves with a {@link VotingAPI} instance that manages the joined
+   * {@link DeployedVotingContract}; or rejects with an error.
    */
-  static async join(providers: BBoardProviders, contractAddress: ContractAddress, logger?: Logger): Promise<BBoardAPI> {
+  static async join(providers: VotingProviders, contractAddress: ContractAddress, logger?: Logger): Promise<VotingAPI> {
     logger?.info({
       joinContract: {
         contractAddress,
       },
     });
 
-    const deployedBBoardContract = await findDeployedContract<BBoardContract>(providers, {
+    const deployedVotingContract = await findDeployedContract<VotingContract>(providers, {
       contractAddress,
-      contract: bboardContractInstance,
-      privateStateId: bboardPrivateStateKey,
-      initialPrivateState: await BBoardAPI.getPrivateState(providers),
+      contract: votingContractInstance,
+      privateStateId: votingPrivateStateKey,
+      initialPrivateState: await VotingAPI.getPrivateState(providers),
     });
 
     logger?.trace({
       contractJoined: {
-        finalizedDeployTxData: deployedBBoardContract.deployTxData.public,
+        finalizedDeployTxData: deployedVotingContract.deployTxData.public,
       },
     });
 
-    return new BBoardAPI(deployedBBoardContract, providers, logger);
+    return new VotingAPI(deployedVotingContract, providers, logger);
   }
 
-  private static async getPrivateState(providers: BBoardProviders): Promise<BBoardPrivateState> {
-    const existingPrivateState = await providers.privateStateProvider.get(bboardPrivateStateKey);
-    return existingPrivateState ?? createBBoardPrivateState(utils.randomBytes(32));
+  private static async getPrivateState(providers: VotingProviders): Promise<VotingPrivateState> {
+    const existingPrivateState = await providers.privateStateProvider.get(votingPrivateStateKey);
+    return existingPrivateState ?? createVotingPrivateState(utils.randomBytes(32));
   }
 }
 

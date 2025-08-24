@@ -1,5 +1,5 @@
 {
-  "name": "@midnight-ntwrk/example-bboard",
+  "name": "@midnight-ntwrk/example-voting",
   "version": "0.1.0",
   "author": "IOG",
   "license": "MIT",
@@ -7,8 +7,8 @@
   "type": "module",
   "workspaces": {
     "packages": [
-      "bboard-cli",
-      "bboard-ui",
+      "voting-cli",
+      "voting-ui",
       "api",
       "contract"
     ]
