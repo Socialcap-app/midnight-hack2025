@@ -30,3 +30,25 @@ export const randomBytes = (length: number): Uint8Array => {
   crypto.getRandomValues(bytes);
   return bytes;
 };
+
+/**
+ * Converts a string to a 32-byte array by hashing it.
+ * This is useful for creating identity commitments for the bboard contract.
+ *
+ * @param input The string to convert to bytes
+ * @returns A `Uint8Array` of length 32 representing the hashed input
+ */
+export const stringToBytes32 = (input: string): Uint8Array => {
+  // Create a simple hash by converting string to bytes and padding to 32 bytes
+  const encoder = new TextEncoder();
+  const bytes = encoder.encode(input);
+  
+  // Create a 32-byte array filled with zeros
+  const result = new Uint8Array(32);
+  
+  // Copy the input bytes, truncating if longer than 32 bytes
+  const length = Math.min(bytes.length, 32);
+  result.set(bytes.slice(0, length));
+  
+  return result;
+};

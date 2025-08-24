@@ -21,7 +21,7 @@
 
 import { type MidnightProviders } from '@midnight-ntwrk/midnight-js-types';
 import { type FoundContract } from '@midnight-ntwrk/midnight-js-contracts';
-import type { State, VotingPrivateState, Contract, Witnesses } from '../../contract/src/index';
+import type { VotingPrivateState, Contract, Witnesses, ProposalParamsType, ProposalReqsType, VotingState } from '../../contract/src/index';
 
 export const votingPrivateStateKey = 'votingPrivateState';
 export type PrivateStateId = typeof votingPrivateStateKey;
@@ -81,10 +81,29 @@ export type DeployedVotingContract = FoundContract<VotingContract>;
  * A type that represents the derived combination of public (or ledger), and private state.
  */
 export type VotingDerivedState = {
-  readonly state: State;
-  // TODO
-  readonly sequence: bigint;
-  readonly message: string | undefined;
+  proposalCid: string;
+  proposalReqs: ProposalReqsType;
+  proposalParams: ProposalParamsType;
+  allElectors: {
+    isEmpty(): boolean;
+    size(): bigint;
+    member(elem_0: Uint8Array): boolean;
+    [Symbol.iterator](): Iterator<Uint8Array>
+  };
+  selectedElectors: {
+    isEmpty(): boolean;
+    size(): bigint;
+    member(elem_0: Uint8Array): boolean;
+    [Symbol.iterator](): Iterator<Uint8Array>
+  };
+  electorNullifiers: {
+    isEmpty(): boolean;
+    size(): bigint;
+    member(elem_0: Uint8Array): boolean;
+    [Symbol.iterator](): Iterator<Uint8Array>
+  };
+  votingState: VotingState;
+  encriptionKey: Uint8Array;
 
   /**
    * A readonly flag that determines if the current message was posted by the current user.

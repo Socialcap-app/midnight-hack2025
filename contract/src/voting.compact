@@ -1,60 +1,147 @@
-// This file is part of midnightntwrk/example-counter.
-// Copyright (C) 2025 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
-// Licensed under the Apache License, Version 2.0 (the "License");
-// You may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-// http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
 
-pragma language_version >= 0.16 && <= 0.17;
+pragma language_version 0.17;
 
 import CompactStandardLibrary;
+import "./modules/Ownable" prefix Ownable_;
 
-export enum State {
-  VACANT,
-  OCCUPIED
+export { ZswapCoinPublicKey, ContractAddress, Either }; // To use in TypeScript tests
+
+// strruct types
+export struct ProposalReqsType {
+    credentialHash: Opaque<'string'>,
+    weight: Uint<16>    
+} 
+
+export struct ProposalParamsType {
+    minElectors: Uint<16>,
+    minPositives: Uint<16>,
+    minVotes: Uint<16>, // defines quorum
+    startTime: Uint<32>,
+    endTime: Uint<32>
 }
 
-export ledger state: State;
-
-export ledger message: Maybe<Opaque<"string">>;
-
-export ledger sequence: Counter;
-
-export ledger owner: Bytes<32>;
-
-constructor() {
-  state = State.VACANT;
-  message = none<Opaque<"string">>();
-  sequence.increment(1);
+export enum ResultState {
+    APPROVED,
+    REJECTED,
+    IGNORED
 }
 
-witness localSecretKey(): Bytes<32>;
-
-export circuit post(newMessage: Opaque<"string">): [] {
-  assert(state == State.VACANT, "Attempted to post to an occupied board");
-  owner = disclose(publicKey(localSecretKey(), sequence as Field as Bytes<32>));
-  message = disclose(some<Opaque<"string">>(newMessage));
-  state = State.OCCUPIED;
+export enum VotingState {
+    NOTSTARTED,
+    INPROGRESS,
+    FINALIZED
 }
 
-export circuit takeDown(): Opaque<"string"> {
-  assert(state == State.OCCUPIED, "Attempted to take down post from an empty board");
-  assert(owner == publicKey(localSecretKey(), sequence as Field as Bytes<32>), "Attempted to take down post, but not the current owner");
-  const formerMsg = message.value;
-  state = State.VACANT;
-  sequence.increment(1);
-  message = none<Opaque<"string">>();
-  return formerMsg;
+// Ledger state
+
+// The IPFS CID od the proposal file
+export ledger proposalCid: Opaque<'string'>; 
+
+// Requirements for the proposal, for example an elector
+// needs to e a 'dev' and have more tna 50 points as dev. 
+export ledger proposalReqs: ProposalReqsType;
+
+// The propsal voting params, such as quorum, votes needed for approval, etc
+export ledger proposalParams: ProposalParamsType;
+
+// Merkle group of all registered electors in the community
+//export ledger allElectors: MerkleTree<10, Bytes<32>>;
+export ledger allElectors: Set<Bytes<32>>;
+
+// Merkle group of the selected electors for this proposal
+//export ledger selectedElectors: MerkleTree<10, Bytes<32>>; 
+export ledger selectedElectors: Set<Bytes<32>>;
+
+// An elector included in the set has already voted
+// after an elector votes it is added to the set
+export ledger electorNullifiers: Set<Bytes<32>>; 
+
+// The encription (public) key used to encrypt the votes. Set when vting start.
+export ledger encriptionKey: Bytes<32>;
+
+export ledger votingState: VotingState;
+
+// Witnesses
+
+// private Nonce for hidding the encrypted votes hash 
+witness localPin(): Uint<32>; 
+witness localSecretKey(): Uint<32>;
+//witness findElectorPath(elector: Bytes<32>): MerkleTreePath<10, Bytes<32>>;
+
+
+// The final result ...
+export ledger result: ResultState;
+
+constructor(initialOwner: Either<ZswapCoinPublicKey, ContractAddress>, _proposalCid: Opaque<'string'>, _proposalReqs : ProposalReqsType, _proposalsParams: ProposalParamsType) {
+  Ownable_initialize(initialOwner);
+  proposalCid = disclose(_proposalCid);
+  proposalReqs = disclose(_proposalReqs);
+  proposalParams = disclose(_proposalsParams);
+  votingState = VotingState.NOTSTARTED;
 }
 
-export circuit publicKey(sk: Bytes<32>, sequence: Bytes<32>): Bytes<32> {
-  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "voting:pk:"), sequence, sk]);
+// Circuits
+export circuit registerAsElector(_identityCommitment: Bytes<32>):[] {
+    assert(allElectors.member(disclose(_identityCommitment)), "Elector already registered");
+    allElectors.insert(disclose(_identityCommitment));
+}
+
+export circuit isSelectedElector(_identityCommitment: Bytes<32>): Boolean {
+    return selectedElectors.member(disclose(_identityCommitment));
+}
+
+export circuit submitVote(_identityCommitment: Bytes<32>, _pin: Bytes<32>, _publicKey: Bytes<32>, _credential: Bytes<32>, _weight: Uint<8>, _vote: Uint<2>): Boolean {
+    // check authorized
+    //const authPath = findElectorPath(_identityCommitment);
+    assert(selectedElectors.member(disclose(_identityCommitment)), "not authorized");
+    // check nullifier
+    assert(!electorNullifiers.member(nullifier(disclose(_identityCommitment))), "Already voted");
+    electorNullifiers.insert(nullifier(disclose(_identityCommitment)));
+    // register vote, encrypted with encriptionKey
+    
+    return true;
+}
+
+// ADMIN Circuits
+
+export circuit startVoting(): Boolean {
+    Ownable_assertOnlyOwner();
+    assert(votingState == VotingState.NOTSTARTED, "Voting already started");
+    votingState = VotingState.INPROGRESS;
+    return true;
+}
+
+export circuit stopVoting(): Boolean {
+    Ownable_assertOnlyOwner();
+    assert(votingState == VotingState.INPROGRESS, "Voting not started");
+    votingState = VotingState.FINALIZED;
+    return true;
+}
+
+export circuit tally(): Boolean {
+    Ownable_assertOnlyOwner();
+    assert(votingState == VotingState.FINALIZED, "Voting not finalized");
+    // compute tallying. return tally result?
+    return true;
+}
+
+circuit nullifier(idCommitment: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([pad(32, "nullifier"), idCommitment]);
+}
+
+//
+// Ownable Circuits
+//
+
+export circuit owner(): Either<ZswapCoinPublicKey, ContractAddress> {
+  return Ownable_owner();
+}
+
+export circuit transferOwnership(newOwner: Either<ZswapCoinPublicKey, ContractAddress>): [] {
+  Ownable_transferOwnership(newOwner);
+}
+
+export circuit renounceOwnership(): [] {
+  Ownable_renounceOwnership();
 }

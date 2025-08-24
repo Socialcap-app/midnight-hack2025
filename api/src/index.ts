@@ -20,7 +20,7 @@
  */
 
 import contractModule from '../../contract/src/managed/voting/contract/index.cjs';
-const { Contract, ledger, pureCircuits, State } = contractModule;
+const { Contract, ledger, pureCircuits } = contractModule;
 // import { Contract, ledger, pureCircuits, State } from '../../contract/src/index';
 
 import { type ContractAddress, convert_bigint_to_Uint8Array } from '@midnight-ntwrk/compact-runtime';
@@ -49,9 +49,12 @@ export interface DeployedVotingAPI {
   readonly deployedContractAddress: ContractAddress;
   readonly state$: Observable<VotingDerivedState>;
 
-  // $TODO
-  post: (message: string) => Promise<void>;
-  takeDown: () => Promise<void>;
+  registerAsElector: (identityCommitment: string) => Promise<void>;
+  isSelectedElector: (identityCommitment: string) => Promise<boolean>;
+  submitVote: (identityCommitment: string, pin: string, publicKey: string, credential: string, weight: number, vote: number) => Promise<boolean>;
+  startVoting: () => Promise<boolean>;
+  stopVoting: () => Promise<boolean>;
+  tally: () => Promise<boolean>;
 }
 
 /**
@@ -88,9 +91,7 @@ export class VotingAPI implements DeployedVotingAPI {
             logger?.trace({
               ledgerStateChanged: {
                 ledgerState: {
-                  ...ledgerState,
-                  state: ledgerState.state === State.OCCUPIED ? 'occupied' : 'vacant',
-                  owner: toHex(ledgerState.owner),
+                  ...ledgerState
                 },
               },
             }),
@@ -104,16 +105,9 @@ export class VotingAPI implements DeployedVotingAPI {
       ],
       // ...and combine them to produce the required derived state.
       (ledgerState, privateState) => {
-        const hashedSecretKey = pureCircuits.publicKey(
-          privateState.secretKey,
-          convert_bigint_to_Uint8Array(32, ledgerState.sequence),
-        );
-
         return {
-          state: ledgerState.state,
-          message: ledgerState.message.value,
-          sequence: ledgerState.sequence,
-          isOwner: toHex(ledgerState.owner) === toHex(hashedSecretKey),
+          ...ledgerState,
+          isOwner: false, // TODO: Implement proper owner checking logic
         };
       },
     );
@@ -131,21 +125,26 @@ export class VotingAPI implements DeployedVotingAPI {
   readonly state$: Observable<VotingDerivedState>;
 
   /**
-   * Attempts to post a given message to the bulletin board.
+   * Registers an identity commitment as an elector in the voting system.
    *
-   * @param message The message to post.
+   * @param identityCommitment The identity commitment string to register as an elector
    *
    * @remarks
-   * This method can fail during local circuit execution if the bulletin board is currently occupied.
+   * This method calls the registerAsElector circuit from the bboard contract.
+   * The identity commitment is converted to a 32-byte array before being passed to the contract.
+   * This method can fail if the identity commitment is already registered as an elector.
    */
-  async post(message: string): Promise<void> {
-    this.logger?.info(`postingMessage: ${message}`);
+  async registerAsElector(identityCommitment: string): Promise<void> {
+    this.logger?.info(`registeringAsElector: ${identityCommitment}`);
 
-    const txData = await this.deployedContract.callTx.post(message);
+    // Convert the string identity commitment to a 32-byte array
+    const identityCommitmentBytes = utils.stringToBytes32(identityCommitment);
+
+    const txData = await this.deployedContract.callTx.registerAsElector(identityCommitmentBytes);
 
     this.logger?.trace({
       transactionAdded: {
-        circuit: 'post',
+        circuit: 'registerAsElector',
         txHash: txData.public.txHash,
         blockHeight: txData.public.blockHeight,
       },
@@ -153,25 +152,135 @@ export class VotingAPI implements DeployedVotingAPI {
   }
 
   /**
-   * Attempts to take down any currently posted message on the bulletin board.
+   * Checks if an identity commitment is selected as an elector.
    *
-   * @remarks
-   * This method can fail during local circuit execution if the bulletin board is currently vacant,
-   * or if the currently posted message isn't owned by the owner computed from the current private
-   * state.
+   * @param identityCommitment The identity commitment to check
+   * @returns A promise that resolves to true if the identity is selected as an elector
    */
-  async takeDown(): Promise<void> {
-    this.logger?.info('takingDownMessage');
+  async isSelectedElector(identityCommitment: string): Promise<boolean> {
+    this.logger?.info(`checkingIfSelectedElector: ${identityCommitment}`);
 
-    const txData = await this.deployedContract.callTx.takeDown();
+    const identityCommitmentBytes = utils.stringToBytes32(identityCommitment);
+    const txData = await this.deployedContract.callTx.isSelectedElector(identityCommitmentBytes);
 
     this.logger?.trace({
       transactionAdded: {
-        circuit: 'takeDown',
+        circuit: 'isSelectedElector',
         txHash: txData.public.txHash,
         blockHeight: txData.public.blockHeight,
       },
     });
+
+    return txData.private.result;
+  }
+
+  /**
+   * Submits a vote for an elector.
+   *
+   * @param identityCommitment The identity commitment of the elector
+   * @param pin The pin for the vote
+   * @param publicKey The public key
+   * @param credential The credential
+   * @param weight The weight of the vote
+   * @param vote The vote value (0-3)
+   * @returns A promise that resolves to true if the vote was submitted successfully
+   */
+  async submitVote(
+    identityCommitment: string,
+    pin: string,
+    publicKey: string,
+    credential: string,
+    weight: number,
+    vote: number
+  ): Promise<boolean> {
+    this.logger?.info(`submittingVote: ${identityCommitment}`);
+
+    const identityCommitmentBytes = utils.stringToBytes32(identityCommitment);
+    const pinBytes = utils.stringToBytes32(pin);
+    const publicKeyBytes = utils.stringToBytes32(publicKey);
+    const credentialBytes = utils.stringToBytes32(credential);
+
+    const txData = await this.deployedContract.callTx.submitVote(
+      identityCommitmentBytes,
+      pinBytes,
+      publicKeyBytes,
+      credentialBytes,
+      BigInt(weight),
+      BigInt(vote)
+    );
+
+    this.logger?.trace({
+      transactionAdded: {
+        circuit: 'submitVote',
+        txHash: txData.public.txHash,
+        blockHeight: txData.public.blockHeight,
+      },
+    });
+
+    return txData.private.result;
+  }
+
+  /**
+   * Starts the voting process (admin only).
+   *
+   * @returns A promise that resolves to true if voting was started successfully
+   */
+  async startVoting(): Promise<boolean> {
+    this.logger?.info('startingVoting');
+
+    const txData = await this.deployedContract.callTx.startVoting();
+
+    this.logger?.trace({
+      transactionAdded: {
+        circuit: 'startVoting',
+        txHash: txData.public.txHash,
+        blockHeight: txData.public.blockHeight,
+      },
+    });
+
+    return txData.private.result;
+  }
+
+  /**
+   * Stops the voting process (admin only).
+   *
+   * @returns A promise that resolves to true if voting was stopped successfully
+   */
+  async stopVoting(): Promise<boolean> {
+    this.logger?.info('stoppingVoting');
+
+    const txData = await this.deployedContract.callTx.stopVoting();
+
+    this.logger?.trace({
+      transactionAdded: {
+        circuit: 'stopVoting',
+        txHash: txData.public.txHash,
+        blockHeight: txData.public.blockHeight,
+      },
+    });
+
+    return txData.private.result;
+  }
+
+  /**
+   * Tallies the votes (admin only).
+   *
+   * @returns A promise that resolves to true if tallying was completed successfully
+   */
+  async tally(): Promise<boolean> {
+    this.logger?.info('tallyingVotes');
+
+    const txData = await this.deployedContract.callTx.tally();
+
+    this.logger?.trace({
+      transactionAdded: {
+        circuit: 'tally',
+        txHash: txData.public.txHash,
+        blockHeight: txData.public.blockHeight,
+      },
+    });
+
+    return txData.private.result;
   }
 
   /**
@@ -179,58 +288,32 @@ export class VotingAPI implements DeployedVotingAPI {
    *
    * @param providers The bulletin board providers.
    * @param logger An optional 'pino' logger to use for logging.
-   * @returns A `Promise` that resolves with a {@link VotingAPI} instance that manages the newly deployed
-   * {@link DeployedVotingContract}; or rejects with a deployment error.
+   * @returns A `Promise` that resolves with a {@link BBoardAPI} instance that manages the newly deployed
+   * {@link DeployedBBoardContract}; or rejects with a deployment error.
    */
   static async deploy(providers: VotingProviders, logger?: Logger): Promise<VotingAPI> {
     logger?.info('deployContract');
 
     // EXERCISE 5: FILL IN THE CORRECT ARGUMENTS TO deployContract
-    const deployedVotingContract = await deployContract<typeof votingContractInstance>(providers, {
+    const deployedBBoardContract = await deployContract<typeof votingContractInstance>(providers, {
       privateStateId: votingPrivateStateKey,
       contract: votingContractInstance,
       initialPrivateState: await VotingAPI.getPrivateState(providers),
+      args: [
+        { is_left: true, left: { bytes: new Uint8Array(32) }, right: { bytes: new Uint8Array(32) } }, // initialOwner
+        "QmcRD4wkPPi6dig81r5sLj9Zm1gDCL4zgpEj9CfuRrGbzF", // _proposalCid
+        { credentialHash: "exampleCredentialHash", weight: 100n }, // _proposalReqs
+        { minElectors: 5n, minPositives: 3n, minVotes: 10n, startTime: 0n, endTime: 1000n } // _proposalsParams
+      ],
     });
 
     logger?.trace({
       contractDeployed: {
-        finalizedDeployTxData: deployedVotingContract.deployTxData.public,
+        finalizedDeployTxData: deployedBBoardContract.deployTxData.public,
       },
     });
 
-    return new VotingAPI(deployedVotingContract, providers, logger);
-  }
-
-  /**
-   * Finds an already deployed bulletin board contract on the network, and joins it.
-   *
-   * @param providers The bulletin board providers.
-   * @param contractAddress The contract address of the deployed bulletin board contract to search for and join.
-   * @param logger An optional 'pino' logger to use for logging.
-   * @returns A `Promise` that resolves with a {@link VotingAPI} instance that manages the joined
-   * {@link DeployedVotingContract}; or rejects with an error.
-   */
-  static async join(providers: VotingProviders, contractAddress: ContractAddress, logger?: Logger): Promise<VotingAPI> {
-    logger?.info({
-      joinContract: {
-        contractAddress,
-      },
-    });
-
-    const deployedVotingContract = await findDeployedContract<VotingContract>(providers, {
-      contractAddress,
-      contract: votingContractInstance,
-      privateStateId: votingPrivateStateKey,
-      initialPrivateState: await VotingAPI.getPrivateState(providers),
-    });
-
-    logger?.trace({
-      contractJoined: {
-        finalizedDeployTxData: deployedVotingContract.deployTxData.public,
-      },
-    });
-
-    return new VotingAPI(deployedVotingContract, providers, logger);
+    return new VotingAPI(deployedBBoardContract, providers, logger);
   }
 
   private static async getPrivateState(providers: VotingProviders): Promise<VotingPrivateState> {
