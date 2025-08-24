@@ -160,11 +160,8 @@ export class BrowserDeployedBoardManager implements DeployedBoardAPIProvider {
       status: 'in-progress',
     });
 
-    if (contractAddress) {
-      void this.joinDeployment(deployment, contractAddress);
-    } else {
-      void this.deployDeployment(deployment);
-    }
+    void this.deployDeployment(deployment);
+    
 
     this.#boardDeploymentsSubject.next([...deployments, deployment]);
 
@@ -185,26 +182,6 @@ export class BrowserDeployedBoardManager implements DeployedBoardAPIProvider {
     try {
       const providers = await this.getProviders();
       const api = await VotingAPI.deploy(providers, this.logger);
-
-      deployment.next({
-        status: 'deployed',
-        api,
-      });
-    } catch (error: unknown) {
-      deployment.next({
-        status: 'failed',
-        error: error instanceof Error ? error : new Error(String(error)),
-      });
-    }
-  }
-
-  private async joinDeployment(
-    deployment: BehaviorSubject<BoardDeployment>,
-    contractAddress: ContractAddress,
-  ): Promise<void> {
-    try {
-      const providers = await this.getProviders();
-      const api = await VotingAPI.join(providers, contractAddress, this.logger);
 
       deployment.next({
         status: 'deployed',

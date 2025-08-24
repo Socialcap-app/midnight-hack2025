@@ -33,11 +33,11 @@ import DeleteIcon from '@mui/icons-material/DeleteOutlined';
 import WriteIcon from '@mui/icons-material/EditNoteOutlined';
 import CopyIcon from '@mui/icons-material/ContentPasteOutlined';
 import StopIcon from '@mui/icons-material/HighlightOffOutlined';
-import { type VotingDerivedState, type DeployedVotingAPI } from '../../../api/src/index';
+import { type VotingDerivedState, type DeployedVotingAPI, VotingAPI } from '../../../api/src/index';
 import { useDeployedBoardContext } from '../hooks';
 import { type BoardDeployment } from '../contexts';
 import { type Observable } from 'rxjs';
-import { State } from '../../../contract/src/index';
+import { VotingState } from '../../../contract/src/index';
 import { EmptyCardContent } from './Board.EmptyCardContent';
 
 /** The props required by the {@link Board} component. */
@@ -58,7 +58,7 @@ export interface BoardProps {
  *
  * When a `boardDeployment$` observable is received, the component begins by rendering a skeletal view of
  * itself, along with a loading background. It does this until the board deployment receives a
- * `DeployedVotingAPI` instance, upon which it will then subscribe to its `state$` observable in order
+ * `DeployedBBoardAPI` instance, upon which it will then subscribe to its `state$` observable in order
  * to start receiving the changes in the bulletin board state (i.e., when a user posts a new message).
  */
 export const Board: React.FC<Readonly<BoardProps>> = ({ boardDeployment$ }) => {
@@ -80,32 +80,47 @@ export const Board: React.FC<Readonly<BoardProps>> = ({ boardDeployment$ }) => {
   );
 
   // Callback to handle the posting of a message. The message text is captured in the `messagePrompt`
-  // state, and we just need to forward it to the `post` method of the `DeployedVotingAPI` instance
-  // that we received in the `deployedBoardAPI` state.
+  // state, and we deploy a new contract instance to simulate proposal creation.
   const onPostMessage = useCallback(async () => {
     if (!messagePrompt) {
       return;
     }
 
     try {
-      if (deployedBoardAPI) {
-        setIsWorking(true);
-        await deployedBoardAPI.post(messagePrompt);
-      }
+      setIsWorking(true);
+      
+      // Deploy a new contract instance by calling resolve() without a contract address
+      // This will create a new contract with the hardcoded parameters from the API
+      const newDeployment$ = boardApiProvider.resolve();
+      
+      // Subscribe to the new deployment to get the API
+      const subscription = newDeployment$.subscribe((deployment) => {
+        if (deployment.status === 'deployed') {
+          setDeployedBoardAPI(deployment.api);
+        } else if (deployment.status === 'failed') {
+          setErrorMessage(deployment.error.message);
+        }
+        setIsWorking(false);
+      });
+      
+      // Cleanup subscription after a short delay
+      setTimeout(() => subscription.unsubscribe(), 1000);
+      
     } catch (error: unknown) {
       setErrorMessage(error instanceof Error ? error.message : String(error));
-    } finally {
       setIsWorking(false);
     }
-  }, [deployedBoardAPI, setErrorMessage, setIsWorking, messagePrompt]);
+  }, [setErrorMessage, setIsWorking, messagePrompt, boardApiProvider]);
 
   // Callback to handle the taking down of a message. Again, we simply invoke the `takeDown` method
-  // of the `DeployedVotingAPI` instance.
+  // of the `DeployedBBoardAPI` instance.
   const onDeleteMessage = useCallback(async () => {
     try {
       if (deployedBoardAPI) {
         setIsWorking(true);
-        await deployedBoardAPI.takeDown();
+        // For now, we'll just log that this would stop voting
+        console.log('Stopping voting process...');
+        await deployedBoardAPI.stopVoting();
       }
     } catch (error: unknown) {
       setErrorMessage(error instanceof Error ? error.message : String(error));
@@ -133,7 +148,7 @@ export const Board: React.FC<Readonly<BoardProps>> = ({ boardDeployment$ }) => {
     };
   }, [boardDeployment$]);
 
-  // Subscribes to the `state$` observable on a `DeployedVotingAPI` if we receive one, allowing the
+  // Subscribes to the `state$` observable on a `DeployedBBoardAPI` if we receive one, allowing the
   // component to receive updates to the change in contract state; otherwise we update the UI to
   // reflect the error was received instead.
   useEffect(() => {
@@ -188,7 +203,7 @@ export const Board: React.FC<Readonly<BoardProps>> = ({ boardDeployment$ }) => {
           <CardHeader
             avatar={
               boardState ? (
-                boardState.state === State.VACANT || (boardState.state === State.OCCUPIED && boardState.isOwner) ? (
+                boardState.votingState === VotingState.NOTSTARTED || (boardState.votingState === VotingState.INPROGRESS && boardState.isOwner) ? (
                   <LockOpenIcon data-testid="post-unlocked-icon" />
                 ) : (
                   <LockIcon data-testid="post-locked-icon" />
@@ -211,9 +226,9 @@ export const Board: React.FC<Readonly<BoardProps>> = ({ boardDeployment$ }) => {
           />
           <CardContent>
             {boardState ? (
-              boardState.state === State.OCCUPIED ? (
+              boardState.votingState === VotingState.INPROGRESS ? (
                 <Typography data-testid="board-posted-message" minHeight={160} color="primary">
-                  {boardState.message}
+                  Proposal: {boardState.proposalCid}
                 </Typography>
               ) : (
                 <TextField
@@ -225,7 +240,7 @@ export const Board: React.FC<Readonly<BoardProps>> = ({ boardDeployment$ }) => {
                   multiline
                   minRows={6}
                   maxRows={6}
-                  placeholder="Message to post"
+                  placeholder="Proposal description to post"
                   size="small"
                   color="primary"
                   inputProps={{ style: { color: 'black' } }}
@@ -242,18 +257,18 @@ export const Board: React.FC<Readonly<BoardProps>> = ({ boardDeployment$ }) => {
             {deployedBoardAPI ? (
               <React.Fragment>
                 <IconButton
-                  title="Post message"
+                  title="Create proposal"
                   data-testid="board-post-message-btn"
-                  disabled={boardState?.state === State.OCCUPIED || !messagePrompt?.length}
+                  disabled={boardState?.votingState === VotingState.INPROGRESS || !messagePrompt?.length}
                   onClick={onPostMessage}
                 >
                   <WriteIcon />
                 </IconButton>
                 <IconButton
-                  title="Take down message"
+                  title="Stop voting"
                   data-testid="board-take-down-message-btn"
                   disabled={
-                    boardState?.state === State.VACANT || (boardState?.state === State.OCCUPIED && !boardState.isOwner)
+                    boardState?.votingState === VotingState.NOTSTARTED || (boardState?.votingState === VotingState.INPROGRESS && !boardState.isOwner)
                   }
                   onClick={onDeleteMessage}
                 >
